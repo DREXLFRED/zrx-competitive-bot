@@ -19,6 +19,7 @@ plugins:
       qobuz: false
       ytdlp: false
       jiosaavn: false
+
     lyrics-sources:
       spotify: false
       deezer: false
@@ -26,6 +27,7 @@ plugins:
       yandexmusic: false
       vkmusic: false
       lrcLib: true
+
     spotify:
       clientId: "${SPOTIFY_CLIENT_ID:}"
       clientSecret: "${SPOTIFY_CLIENT_SECRET:}"
@@ -44,11 +46,11 @@ plugins:
     allowDirectPlaylistIds: true
 
     clients:
-      - TV
-      - MWEB
-      - WEB
       - ANDROID_MUSIC
       - ANDROID_VR
+      - MWEB
+      - WEB
+      - TV
       - TVHTML5_SIMPLY
 
     oauth:
@@ -59,11 +61,14 @@ lavalink:
     - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
       repository: "https://maven.lavalink.dev/releases"
       snapshot: false
+
     - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
       repository: "https://maven.lavalink.dev/releases"
       snapshot: false
+
   server:
     password: "${LAVALINK_PASSWORD:change-me}"
+
     sources:
       youtube: false
       bandcamp: true
@@ -73,6 +78,7 @@ lavalink:
       nico: false
       http: true
       local: false
+
     filters:
       volume: true
       equalizer: true
@@ -84,6 +90,7 @@ lavalink:
       rotation: true
       channelMix: true
       lowPass: true
+
     youtubeSearchEnabled: true
     soundcloudSearchEnabled: true
 
@@ -92,3 +99,4 @@ logging:
     root: INFO
     lavalink: INFO
     dev.lavalink.youtube: INFO
+    dev.lavalink.youtube.http.YoutubeOauth2Handler: INFO

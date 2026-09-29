@@ -66,7 +66,7 @@ lavalink:
       repository: "https://maven.lavalink.dev/releases"
       snapshot: false
 
-    - dependency: "com.github.topi314:lavasrc-plugin:4.8.3"
+    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
       repository: "https://maven.lavalink.dev/releases"
       snapshot: false
 

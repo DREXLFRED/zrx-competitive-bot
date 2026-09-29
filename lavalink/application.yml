@@ -55,8 +55,6 @@ plugins:
 
     oauth:
        enabled: true
-       refreshToken: "${YOUTUBE_REFRESH_TOKEN:}"
-       skipInitialization: true
    
 lavalink:
   plugins:

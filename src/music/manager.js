@@ -33,6 +33,7 @@ class ZRXMusicManager {
   constructor(client) {
     this.client = client;
     this.queues = new Map();
+    this.joinLocks = new Map();
 
     const host = process.env.LAVALINK_HOST;
     const port = process.env.LAVALINK_PORT || "2333";
@@ -75,6 +76,7 @@ class ZRXMusicManager {
         autoplay: false,
         twentyFourSeven: false,
         player: null,
+        playerEventsAttached: false,
         voiceChannelId: null,
         textChannelId: null,
         panelMessageId: null,
@@ -97,29 +99,90 @@ class ZRXMusicManager {
     const voice = interaction.member?.voice?.channel;
     if (!voice) throw new Error("Join a voice channel first.");
 
-    const state = this.state(interaction.guildId);
+    const guildId = interaction.guildId;
+    const shardId = interaction.guild.shardId || 0;
+    const state = this.state(guildId);
     state.voiceChannelId = voice.id;
     state.textChannelId = interaction.channelId;
     state.lastActivity = Date.now();
 
-    if (state.player) {
-      if (state.player.voice?.channelId !== voice.id) {
-        await this.shoukaku.joinVoiceChannel({ guildId: interaction.guildId, channelId: voice.id, shardId: interaction.guild.shardId || 0 });
+    // Prevent two simultaneous /play or /join interactions from racing and
+    // both attempting to create the same Shoukaku voice connection.
+    const existingJoin = this.joinLocks.get(guildId);
+    if (existingJoin) return existingJoin;
+
+    const joinPromise = (async () => {
+      // Shoukaku v4 stores the authoritative player in shoukaku.players.
+      // Do not rely only on our queue state: Discord/Shoukaku can still have
+      // a player after our local state has been cleared.
+      let player = state.player || this.shoukaku.players?.get(guildId) || null;
+
+      if (player) {
+        state.player = player;
+
+        const existingChannelId =
+          player.connection?.channelId ??
+          player.voice?.channelId ??
+          null;
+
+        // If the bot is already in the requested channel, reuse the player.
+        if (!existingChannelId || existingChannelId === voice.id) {
+          if (!state.playerEventsAttached) {
+            this.attachPlayerEvents(guildId, player);
+            state.playerEventsAttached = true;
+          }
+          await player.setGlobalVolume(Math.max(0, Math.min(1000, state.volume)));
+          this.cancelAutoDisconnect(state);
+          return player;
+        }
+
+        // Shoukaku only supports one player/connection per guild. Leave the
+        // old channel before creating a connection for the new channel.
+        await this.shoukaku.leaveVoiceChannel(guildId).catch(() => {});
+        state.player = null;
+        state.voiceChannelId = null;
       }
-      return state.player;
+
+      // There may be a connection object without a player after a partial
+      // voice disconnect. Clean it up before trying to create another one.
+      if (this.shoukaku.connections?.has?.(guildId)) {
+        await this.shoukaku.leaveVoiceChannel(guildId).catch(() => {});
+      }
+
+      try {
+        player = await this.shoukaku.joinVoiceChannel({
+          guildId,
+          channelId: voice.id,
+          shardId
+        });
+      } catch (error) {
+        // If Shoukaku reports an existing connection, recover the player it
+        // created/retained internally instead of returning a false failure.
+        const recovered = this.shoukaku.players?.get(guildId);
+        if (recovered) {
+          player = recovered;
+        } else {
+          throw error;
+        }
+      }
+
+      state.player = player;
+      state.voiceChannelId = voice.id;
+      state.playerEventsAttached = true;
+      await player.setGlobalVolume(Math.max(0, Math.min(1000, state.volume)));
+      this.attachPlayerEvents(guildId, player);
+      this.cancelAutoDisconnect(state);
+      return player;
+    })();
+
+    this.joinLocks.set(guildId, joinPromise);
+    try {
+      return await joinPromise;
+    } finally {
+      if (this.joinLocks.get(guildId) === joinPromise) {
+        this.joinLocks.delete(guildId);
+      }
     }
-
-    const player = await this.shoukaku.joinVoiceChannel({
-      guildId: interaction.guildId,
-      channelId: voice.id,
-      shardId: interaction.guild.shardId || 0
-    });
-
-    state.player = player;
-    await player.setGlobalVolume(Math.max(0, Math.min(1000, state.volume)));
-    this.attachPlayerEvents(interaction.guildId, player);
-    this.cancelAutoDisconnect(state);
-    return player;
   }
 
   attachPlayerEvents(guildId, player) {
@@ -180,7 +243,8 @@ class ZRXMusicManager {
 
     player.on("closed", () => {
       const state = this.state(guildId);
-      state.player = null;
+      if (state.player === player) state.player = null;
+      state.playerEventsAttached = false;
     });
   }
 
@@ -286,10 +350,17 @@ class ZRXMusicManager {
   async disconnect(guildId) {
     const state = this.state(guildId);
     this.cancelAutoDisconnect(state);
-    if (this.shoukaku && state.player) {
+
+    // Use Shoukaku's authoritative player map as well as our local state so
+    // a stale connection cannot survive a manual Discord disconnect.
+    const hasPlayer = Boolean(state.player || this.shoukaku?.players?.get(guildId));
+    const hasConnection = Boolean(this.shoukaku?.connections?.has?.(guildId));
+    if (this.shoukaku && (hasPlayer || hasConnection)) {
       await this.shoukaku.leaveVoiceChannel(guildId).catch(() => {});
     }
+
     state.player = null;
+    state.playerEventsAttached = false;
     state.voiceChannelId = null;
     state.current = null;
   }

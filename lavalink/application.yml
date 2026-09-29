@@ -55,12 +55,16 @@ plugins:
        enabled: true
        refreshToken: "${YOUTUBE_REFRESH_TOKEN:}"
        skipInitialization: true
+       
+    remoteCipher:
+       url: "https://cipher.kikkia.dev/"
+       userAgent: "ZRX-Music"
    
 lavalink:
   plugins:
-    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
-      repository: "https://maven.lavalink.dev/releases"
-      snapshot: false
+    - dependency: "dev.lavalink.youtube:youtube-plugin:2be8e54-SNAPSHOT"
+      repository: "https://maven.lavalink.dev/snapshots"
+      snapshot: true
 
     - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
       repository: "https://maven.lavalink.dev/releases"

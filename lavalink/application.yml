@@ -54,8 +54,10 @@ plugins:
       - TVHTML5_SIMPLY
 
     oauth:
-      enabled: true
-
+       enabled: true
+       refreshToken: "${YOUTUBE_REFRESH_TOKEN:}"
+       skipInitialization: true
+   
 lavalink:
   plugins:
     - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"

@@ -1,0 +1,412 @@
+const { Shoukaku, Connectors } = require("shoukaku");
+const { EmbedBuilder } = require("discord.js");
+
+const LOOP_MODES = ["off", "track", "queue"];
+
+function isUrl(value) {
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function formatDuration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return "LIVE";
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function progressBar(position, duration, size = 18) {
+  if (!duration || duration <= 0) return "🔴 LIVE";
+  const ratio = Math.max(0, Math.min(1, position / duration));
+  const filled = Math.round(ratio * size);
+  return `${"━".repeat(filled)}●${"━".repeat(Math.max(0, size - filled))}`;
+}
+
+class ZRXMusicManager {
+  constructor(client) {
+    this.client = client;
+    this.queues = new Map();
+
+    const host = process.env.LAVALINK_HOST;
+    const port = process.env.LAVALINK_PORT || "2333";
+    const password = process.env.LAVALINK_PASSWORD || "change-me";
+    const secure = String(process.env.LAVALINK_SECURE).toLowerCase() === "true";
+
+    this.enabled = Boolean(host);
+
+    if (!this.enabled) {
+      console.warn("⚠️ Music disabled: LAVALINK_HOST is not configured.");
+      return;
+    }
+
+    this.shoukaku = new Shoukaku(
+      new Connectors.DiscordJS(client),
+      [{ name: "ZRX-Lavalink", url: `${host}:${port}`, auth: password, secure }],
+      {
+        resume: true,
+        resumeTimeout: 60,
+        reconnectTries: 10,
+        reconnectInterval: 5,
+        restTimeout: 60,
+        moveOnDisconnect: false
+      }
+    );
+
+    this.shoukaku.on("ready", (name) => console.log(`🎵 Lavalink node connected: ${name}`));
+    this.shoukaku.on("error", (name, error) => console.error(`❌ Lavalink error [${name}]`, error));
+    this.shoukaku.on("disconnect", (name, code, reason) => console.warn(`⚠️ Lavalink disconnected [${name}] ${code || ""} ${reason || ""}`));
+  }
+
+  state(guildId) {
+    if (!this.queues.has(guildId)) {
+      this.queues.set(guildId, {
+        queue: [],
+        history: [],
+        current: null,
+        loop: "off",
+        volume: Number(process.env.MUSIC_DEFAULT_VOLUME || 70),
+        autoplay: false,
+        twentyFourSeven: false,
+        player: null,
+        voiceChannelId: null,
+        textChannelId: null,
+        panelMessageId: null,
+        lastActivity: Date.now(),
+        autoDisconnectTimer: null
+      });
+    }
+    return this.queues.get(guildId);
+  }
+
+  assertReady() {
+    if (!this.enabled || !this.shoukaku) {
+      throw new Error("Music is not configured. Set LAVALINK_HOST in Railway.");
+    }
+  }
+
+  async join(interaction) {
+    this.assertReady();
+
+    const voice = interaction.member?.voice?.channel;
+    if (!voice) throw new Error("Join a voice channel first.");
+
+    const state = this.state(interaction.guildId);
+    state.voiceChannelId = voice.id;
+    state.textChannelId = interaction.channelId;
+    state.lastActivity = Date.now();
+
+    if (state.player) {
+      if (state.player.voice?.channelId !== voice.id) {
+        await this.shoukaku.joinVoiceChannel({ guildId: interaction.guildId, channelId: voice.id, shardId: interaction.guild.shardId || 0 });
+      }
+      return state.player;
+    }
+
+    const player = await this.shoukaku.joinVoiceChannel({
+      guildId: interaction.guildId,
+      channelId: voice.id,
+      shardId: interaction.guild.shardId || 0
+    });
+
+    state.player = player;
+    await player.setGlobalVolume(Math.max(0, Math.min(1000, state.volume)));
+    this.attachPlayerEvents(interaction.guildId, player);
+    this.cancelAutoDisconnect(state);
+    return player;
+  }
+
+  attachPlayerEvents(guildId, player) {
+    player.on("start", async (event) => {
+      const state = this.state(guildId);
+      state.lastActivity = Date.now();
+      const track = state.current || event.track;
+      if (state.textChannelId && track) {
+        await this.updatePanel(guildId).catch(() => {});
+      }
+    });
+
+    player.on("end", async (event) => {
+      const state = this.state(guildId);
+      if (!state.current) return;
+
+      if (event.reason === "replaced") return;
+
+      const finished = state.current;
+      state.lastActivity = Date.now();
+
+      if (state.loop === "track") {
+        await this.playCurrent(guildId).catch(console.error);
+        return;
+      }
+
+      if (state.loop === "queue") {
+        state.history.push(finished);
+        state.queue.push(finished);
+      } else {
+        state.history.push(finished);
+      }
+
+      state.current = state.queue.shift() || null;
+
+      if (state.current) {
+        await this.playCurrent(guildId).catch(console.error);
+      } else {
+        await this.updatePanel(guildId).catch(() => {});
+        if (!state.twentyFourSeven) this.scheduleAutoDisconnect(guildId);
+      }
+    });
+
+    player.on("exception", async (event) => {
+      console.error(`❌ Track exception in ${guildId}`, event.exception || event);
+      const state = this.state(guildId);
+      state.current = state.queue.shift() || null;
+      if (state.current) await this.playCurrent(guildId).catch(console.error);
+      else await this.updatePanel(guildId).catch(() => {});
+    });
+
+    player.on("stuck", async (event) => {
+      console.warn(`⚠️ Track stuck in ${guildId}`, event);
+      const state = this.state(guildId);
+      state.current = state.queue.shift() || null;
+      if (state.current) await this.playCurrent(guildId).catch(console.error);
+    });
+
+    player.on("closed", () => {
+      const state = this.state(guildId);
+      state.player = null;
+    });
+  }
+
+  async resolve(query) {
+    this.assertReady();
+    const node = this.shoukaku.options.nodeResolver(this.shoukaku.nodes);
+    const identifier = isUrl(query) ? query : `ytsearch:${query}`;
+    const result = await node.rest.resolve(identifier);
+
+    if (!result) return { type: "empty", tracks: [] };
+    return result;
+  }
+
+  normaliseTrack(track, requestedBy) {
+    const info = track.info || {};
+    return {
+      encoded: track.encoded,
+      identifier: info.identifier,
+      title: info.title || "Unknown title",
+      author: info.author || "Unknown artist",
+      duration: Number(info.length || 0),
+      artworkUrl: info.artworkUrl || null,
+      uri: info.uri || null,
+      isStream: Boolean(info.isStream),
+      requestedBy: requestedBy?.id || requestedBy || null
+    };
+  }
+
+  async addQuery(guildId, query, requestedBy) {
+    const result = await this.resolve(query);
+    const type = result.loadType;
+
+    if (type === "error") {
+      throw new Error(result.data?.message || "Lavalink could not load that track.");
+    }
+
+    let rawTracks = [];
+    let playlistName = null;
+
+    if (type === "track" && result.data) rawTracks = [result.data];
+    if (type === "search" && result.data) rawTracks = result.data;
+    if (type === "playlist" && result.data) {
+      playlistName = result.data.info?.name || null;
+      rawTracks = result.data.tracks || [];
+    }
+
+    if (!rawTracks.length) throw new Error("No playable tracks were found.");
+
+    const state = this.state(guildId);
+    const tracks = rawTracks.map(t => this.normaliseTrack(t, requestedBy));
+    state.queue.push(...tracks);
+    state.lastActivity = Date.now();
+
+    return { tracks, playlistName };
+  }
+
+  async start(guildId) {
+    const state = this.state(guildId);
+    if (!state.player || state.current || !state.queue.length) return;
+    state.current = state.queue.shift();
+    await this.playCurrent(guildId);
+  }
+
+  async playCurrent(guildId) {
+    const state = this.state(guildId);
+    if (!state.current || !state.player) return;
+    state.lastActivity = Date.now();
+    await state.player.playTrack({ track: { encoded: state.current.encoded } });
+    await state.player.setGlobalVolume(state.volume);
+    await this.updatePanel(guildId).catch(() => {});
+  }
+
+  async skip(guildId) {
+    const state = this.state(guildId);
+    if (!state.player) return false;
+    if (state.loop === "track") state.loop = "off";
+    await state.player.stopTrack();
+    return true;
+  }
+
+  async previous(guildId) {
+    const state = this.state(guildId);
+    if (!state.player) return false;
+    const previous = state.history.pop();
+    if (!previous) return false;
+    if (state.current) state.queue.unshift(state.current);
+    state.current = previous;
+    await this.playCurrent(guildId);
+    return true;
+  }
+
+  async stop(guildId) {
+    const state = this.state(guildId);
+    state.queue = [];
+    state.history = [];
+    state.current = null;
+    state.loop = "off";
+    state.autoplay = false;
+    if (state.player) await state.player.stopTrack().catch(() => {});
+    await this.disconnect(guildId);
+  }
+
+  async disconnect(guildId) {
+    const state = this.state(guildId);
+    this.cancelAutoDisconnect(state);
+    if (this.shoukaku && state.player) {
+      await this.shoukaku.leaveVoiceChannel(guildId).catch(() => {});
+    }
+    state.player = null;
+    state.voiceChannelId = null;
+    state.current = null;
+  }
+
+  scheduleAutoDisconnect(guildId) {
+    const state = this.state(guildId);
+    this.cancelAutoDisconnect(state);
+    const seconds = Number(process.env.MUSIC_AUTODISCONNECT_SECONDS || 60);
+    state.autoDisconnectTimer = setTimeout(async () => {
+      const fresh = this.state(guildId);
+      if (!fresh.twentyFourSeven && !fresh.current && !fresh.queue.length) {
+        await this.disconnect(guildId);
+      }
+    }, Math.max(10, seconds) * 1000);
+    state.autoDisconnectTimer.unref?.();
+  }
+
+  cancelAutoDisconnect(state) {
+    if (state.autoDisconnectTimer) clearTimeout(state.autoDisconnectTimer);
+    state.autoDisconnectTimer = null;
+  }
+
+  async setVolume(guildId, volume) {
+    const state = this.state(guildId);
+    state.volume = Math.max(0, Math.min(1000, Number(volume)));
+    if (state.player) await state.player.setGlobalVolume(state.volume);
+  }
+
+  async setLoop(guildId, mode) {
+    const state = this.state(guildId);
+    if (!LOOP_MODES.includes(mode)) throw new Error("Loop must be off, track, or queue.");
+    state.loop = mode;
+  }
+
+  async setFilter(guildId, preset) {
+    const state = this.state(guildId);
+    if (!state.player) throw new Error("Nothing is playing.");
+
+    const presets = {
+      off: {},
+      bass: { equalizer: [
+        { band: 0, gain: 0.18 }, { band: 1, gain: 0.14 }, { band: 2, gain: 0.10 },
+        { band: 3, gain: 0.06 }, { band: 4, gain: 0.02 }
+      ] },
+      rock: { equalizer: [
+        { band: 0, gain: 0.12 }, { band: 1, gain: 0.08 }, { band: 2, gain: 0.03 },
+        { band: 5, gain: 0.08 }, { band: 7, gain: 0.12 }, { band: 9, gain: 0.10 },
+        { band: 11, gain: 0.08 }, { band: 13, gain: 0.04 }
+      ] },
+      nightcore: { timescale: { speed: 1.15, pitch: 1.10, rate: 1.0 } },
+      vaporwave: { timescale: { speed: 0.82, pitch: 0.82, rate: 1.0 } },
+      karaoke: { karaoke: { level: 1.0, monoLevel: 1.0, filterBand: 220, filterWidth: 100 } }
+    };
+
+    if (!presets[preset]) throw new Error(`Unknown filter. Use: ${Object.keys(presets).join(", ")}`);
+    await state.player.setFilters(presets[preset]);
+    state.filter = preset;
+  }
+
+  async setPanelMessage(guildId, message) {
+    const state = this.state(guildId);
+    state.panelMessageId = message.id;
+    state.textChannelId = message.channelId;
+    await this.updatePanel(guildId, message);
+  }
+
+  buildPanel(guildId) {
+    const state = this.state(guildId);
+    const track = state.current;
+
+    const embed = new EmbedBuilder()
+      .setTitle("🎵 ZRX MUSIC")
+      .setColor(0x5865F2)
+      .setFooter({ text: "ZRX Music • Lavalink" });
+
+    if (!track) {
+      embed.setDescription("**Nothing is playing**\n\nUse `/play` to search YouTube or play a supported music link.");
+      return embed;
+    }
+
+    const position = state.player?.position || 0;
+    const duration = track.duration;
+    embed
+      .setDescription(`### ${track.title}\n**${track.author}**\n\n\`${progressBar(position, duration)}\` **${formatDuration(position)} / ${formatDuration(duration)}**`)
+      .addFields(
+        { name: "Queue", value: `${state.queue.length} track${state.queue.length === 1 ? "" : "s"}`, inline: true },
+        { name: "Loop", value: state.loop === "off" ? "Off" : state.loop === "track" ? "Track" : "Queue", inline: true },
+        { name: "Volume", value: `${state.volume}%`, inline: true }
+      );
+
+    if (track.artworkUrl) embed.setImage(track.artworkUrl);
+    return embed;
+  }
+
+  async updatePanel(guildId, messageOverride = null) {
+    const state = this.state(guildId);
+    if (!state.textChannelId) return;
+
+    const guild = this.client.guilds.cache.get(guildId);
+    if (!guild) return;
+    const channel = guild.channels.cache.get(state.textChannelId);
+    if (!channel?.isTextBased()) return;
+
+    let message = messageOverride;
+    if (!message && state.panelMessageId) {
+      message = await channel.messages.fetch(state.panelMessageId).catch(() => null);
+    }
+
+    if (!message) return;
+
+    const { buildPlayerComponents } = require("./playerPanel");
+    await message.edit({ embeds: [this.buildPanel(guildId)], components: buildPlayerComponents(guildId, state) });
+  }
+
+  getState(guildId) {
+    return this.state(guildId);
+  }
+}
+
+module.exports = { ZRXMusicManager, formatDuration };

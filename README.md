@@ -1,110 +1,151 @@
-# ZRX Competitive Bot
+# ZRX Competitive Bot v2
 
-A Railway-ready Discord bot for a Roblox Sniper Duels clan.
+ZRX's Roblox Sniper Duels competitive bot plus a full Euphony-style Discord music player.
 
-## Features
+## Competitive
 
-- Duel challenges
-- Accept / decline challenges
-- Persistent PostgreSQL database
-- ELO rating
-- Wins / losses / win streak
-- Player profiles
-- Match history
-- Match reporting with optional proof attachment
-- Staff/owner match approval
-- Leaderboard
-- Rank display
-- Railway deployment support
+- Duel challenges / accept / decline / active
+- Match reporting + proof
+- Staff confirmation
+- ELO, wins, losses, streaks
+- Profiles, ranks, leaderboard and match history
+- PostgreSQL persistence
 
-## Commands
+## Music
 
-### Competitive
-- `/duel challenge user`
-- `/duel accept match_id`
-- `/duel decline match_id`
-- `/duel active`
-- `/reportmatch match_id winner score proof`
-- `/confirmmatch match_id`
-- `/profile [user]`
-- `/stats [user]`
-- `/leaderboard`
-- `/matchhistory [user]`
-- `/rank [user]`
+The music UI is intentionally built around the style shown in the Euphony screenshots: a large player embed with artwork, progress, transport buttons, queue, player options, playlists, browse and settings controls.
 
-### Admin
-- `/adminmatch cancel match_id`
-- `/adminmatch resetelo user`
-- `/adminmatch setelo user elo`
+Commands include:
 
-## 1. Discord application
+- `/play search:`
+- `/now-playing`
+- `/queue`
+- `/pause-unpause`
+- `/next`
+- `/previous`
+- `/stop`
+- `/shuffle`
+- `/loop mode:`
+- `/volume set:`
+- `/seek seconds:`
+- `/filter preset:`
+- `/lyrics`
+- `/247`
+- `/join`
+- `/disconnect`
+- `/playlist create|list|add|play|delete`
 
-Create an application in the Discord Developer Portal and add a Bot.
+### Sources
 
-You need:
-- Bot Token
-- Application ID (Client ID)
-- ZRX Server ID
-- Your Discord User ID
+- YouTube / YouTube Music search and URLs
+- Spotify track/album/playlist links through LavaSrc metadata mirroring to playable sources
+- SoundCloud and other Lavalink sources can be enabled in the Lavalink config
 
-Do not put the bot token in GitHub.
+Spotify support does not directly rebroadcast Spotify's protected audio. LavaSrc resolves Spotify metadata and mirrors tracks to a playable source.
 
-## 2. Local setup
+## Project layout
 
-Install Node.js 20+.
+```text
+zrx-competitive-bot/
+├── src/
+│   ├── commands/
+│   ├── database/
+│   ├── music/
+│   ├── deploy-commands.js
+│   └── index.js
+├── lavalink/
+│   ├── application.yml
+│   └── Dockerfile
+├── package.json
+└── .env.example
+```
 
-Then:
+## Environment variables — bot
+
+Copy `.env.example` and configure:
+
+```text
+DISCORD_TOKEN=
+CLIENT_ID=
+GUILD_ID=
+OWNER_ID=
+DATABASE_URL=
+REQUIRE_PROOF=true
+
+LAVALINK_HOST=
+LAVALINK_PORT=2333
+LAVALINK_PASSWORD=
+LAVALINK_SECURE=false
+
+SPOTIFY_CLIENT_ID=
+SPOTIFY_CLIENT_SECRET=
+```
+
+## Railway deployment
+
+Create two Railway services from the same GitHub repository:
+
+### 1. ZRX Bot service
+
+Deploy the repository normally. It uses:
+
+```text
+npm start
+```
+
+Add the bot variables above. `DATABASE_URL` can reference the Railway PostgreSQL service.
+
+### 2. Lavalink service
+
+Create another service from the same repository and set its root directory to:
+
+```text
+/lavalink
+```
+
+Railway will use:
+
+```text
+lavalink/Dockerfile
+```
+
+Set these variables on the Lavalink service:
+
+```text
+LAVALINK_PASSWORD=YOUR_STRONG_PASSWORD
+SPOTIFY_CLIENT_ID=YOUR_SPOTIFY_CLIENT_ID
+SPOTIFY_CLIENT_SECRET=YOUR_SPOTIFY_CLIENT_SECRET
+```
+
+Give Lavalink a public TCP/HTTP domain/port if the bot service cannot use Railway private networking. Then put that host/port into the bot service's `LAVALINK_HOST` and `LAVALINK_PORT` variables.
+
+If you use Railway private networking, the bot can use the Lavalink service hostname provided by Railway instead of exposing Lavalink publicly.
+
+## Discord permissions
+
+The bot needs:
+
+- View Channels
+- Send Messages
+- Embed Links
+- Read Message History
+- Connect
+- Speak
+- Use Voice Activity
+
+The `GuildVoiceStates` intent is already enabled in the bot code.
+
+## Register commands
+
+After updating the GitHub repository, run:
 
 ```bash
 npm install
-```
-
-Copy `.env.example` to `.env` and fill in the values.
-
-## 3. PostgreSQL
-
-Create a PostgreSQL database and set:
-
-```text
-DATABASE_URL=...
-```
-
-Railway can provide this automatically when a PostgreSQL service is added to the same project.
-
-## 4. Register slash commands
-
-```bash
 npm run register
 ```
 
-## 5. Start
+Railway can then run:
 
 ```bash
 npm start
 ```
-
-## Railway
-
-1. Push this repository to GitHub.
-2. Create a Railway project.
-3. Deploy the GitHub repository.
-4. Add a PostgreSQL service.
-5. Add the variables from `.env.example` in the bot service.
-6. Railway will run `npm start`.
-
-The bot then runs in the cloud; your PC does not need to stay on.
-
-## ELO
-
-Starting rating: 1000.
-
-The bot uses a standard Elo-style expected-score calculation with K=32.
-
-A confirmed match:
-- updates both players' ELO
-- records the winner and loser
-- increments wins/losses
-- updates win streak
-- stores match history
-
-Only confirmed matches affect ELO.

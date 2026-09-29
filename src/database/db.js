@@ -48,6 +48,35 @@ async function initDatabase() {
     CREATE INDEX IF NOT EXISTS matches_guild_idx ON matches(guild_id);
     CREATE INDEX IF NOT EXISTS matches_players_idx
       ON matches(guild_id, challenger_id, opponent_id);
+
+    CREATE TABLE IF NOT EXISTS music_playlists (
+      id BIGSERIAL PRIMARY KEY,
+      guild_id TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(guild_id, owner_id, name)
+    );
+
+    CREATE TABLE IF NOT EXISTS music_playlist_tracks (
+      id BIGSERIAL PRIMARY KEY,
+      playlist_id BIGINT NOT NULL REFERENCES music_playlists(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      encoded TEXT NOT NULL,
+      title TEXT NOT NULL,
+      author TEXT NOT NULL,
+      duration BIGINT NOT NULL DEFAULT 0,
+      artwork_url TEXT,
+      uri TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(playlist_id, position)
+    );
+
+    CREATE INDEX IF NOT EXISTS music_playlists_owner_idx
+      ON music_playlists(guild_id, owner_id);
+
+    CREATE INDEX IF NOT EXISTS music_playlist_tracks_playlist_idx
+      ON music_playlist_tracks(playlist_id, position);
   `);
 }
 

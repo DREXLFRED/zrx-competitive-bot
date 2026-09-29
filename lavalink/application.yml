@@ -42,12 +42,17 @@ plugins:
     allowSearch: true
     allowDirectVideoIds: true
     allowDirectPlaylistIds: true
+
     clients:
+      - TV
       - MWEB
-      - ANDROID_MUSIC
       - WEB
-      - MUSIC
+      - ANDROID_MUSIC
+      - ANDROID_VR
       - TVHTML5_SIMPLY
+
+    oauth:
+      enabled: true
 
 lavalink:
   plugins:

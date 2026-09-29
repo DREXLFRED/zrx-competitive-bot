@@ -46,12 +46,10 @@ plugins:
     allowDirectPlaylistIds: true
 
     clients:
-      - ANDROID_MUSIC
-      - ANDROID_VR
-      - MWEB
-      - WEB
       - TV
-      - TVHTML5_SIMPLY
+      - IOS
+      - ANDROID_MUSIC
+      - MWEB
 
     oauth:
        enabled: true

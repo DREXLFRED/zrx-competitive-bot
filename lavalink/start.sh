@@ -9,6 +9,24 @@ else
   echo "# Netscape HTTP Cookie File" > "$COOKIES"
   echo "yt-dlp: no YTDLP_COOKIES_B64 set, YouTube may block playback"
 fi
+
+# One-off yt-dlp self-test in verbose mode, printed to the logs with a
+# [yt-dlp-debug] prefix: shows whether the PO token plugin loads, whether the
+# bgutil-provider is reachable, and whether a real audio download gets a 403
+# (--test fetches only the first few KB). Runs in the background so it doesn't
+# delay Lavalink, on a copy of the cookies so it can't clobber the real file.
+(
+  sleep 5
+  cp "$COOKIES" /tmp/yt-cookies-debug.txt
+  timeout 120 yt-dlp -v \
+    --plugin-dirs /opt/yt-dlp-plugins \
+    --extractor-args "youtubepot-bgutilhttp:base_url=${POT_PROVIDER_URL:-http://bgutil-provider.railway.internal:4416}" \
+    --cookies /tmp/yt-cookies-debug.txt \
+    -f bestaudio --test -o "/tmp/ytdlp-selftest.%(ext)s" \
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ" 2>&1 | sed 's/^/[yt-dlp-debug] /'
+  echo "[yt-dlp-debug] self-test finished"
+) &
+
 # -Xmx caps the heap so Railway never kills the container for memory.
 # ErrorFile prints a native crash report (hs_err) into the logs instead of a
 # file nobody sees, so a silent crash shows its cause.

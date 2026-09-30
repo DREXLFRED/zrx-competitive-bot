@@ -269,12 +269,58 @@ class ZRXMusicManager {
 
   async resolve(query) {
     this.assertReady();
-    const node = this.shoukaku.options.nodeResolver(this.shoukaku.nodes);
-    const identifier = isUrl(query) ? query : `ytsearch:${query}`;
-    const result = await node.rest.resolve(identifier);
 
-    if (!result) return { type: "empty", tracks: [] };
-    return result;
+    const rawQuery = String(query || "").trim();
+    if (!rawQuery) throw new Error("Please enter a song, artist, or supported music link.");
+
+    const identifiers = isUrl(rawQuery)
+      ? [rawQuery]
+      : [`ytsearch:${rawQuery}`, `ytmsearch:${rawQuery}`];
+
+    let lastError = null;
+
+    // Lavalink can briefly report an error while its YouTube source is
+    // refreshing OAuth/cipher state. Retry the lookup before reporting a
+    // failure to Discord. This also prevents a temporary node hiccup from
+    // turning into the generic "Something went wrong" message.
+    for (const identifier of identifiers) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const node = this.shoukaku.options.nodeResolver(this.shoukaku.nodes);
+          if (!node) throw new Error("No Lavalink node is currently available.");
+
+          const result = await node.rest.resolve(identifier);
+
+          if (!result) {
+            lastError = new Error("Lavalink returned an empty result.");
+            continue;
+          }
+
+          if (result.loadType === "error") {
+            const message = result.data?.message || "Lavalink could not load the requested track.";
+            lastError = new Error(message);
+            console.warn(`⚠️ Lavalink lookup failed (${identifier}) attempt ${attempt}/3: ${message}`);
+            continue;
+          }
+
+          if (result.loadType === "empty") {
+            lastError = new Error("No tracks were found.");
+            break;
+          }
+
+          return result;
+        } catch (error) {
+          lastError = error;
+          console.warn(`⚠️ Track lookup failed (${identifier}) attempt ${attempt}/3: ${error?.message || error}`);
+        }
+
+        if (attempt < 3) {
+          await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+        }
+      }
+    }
+
+    throw new Error(lastError?.message || "Lavalink could not find that track.");
   }
 
   normaliseTrack(track, requestedBy) {

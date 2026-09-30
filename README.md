@@ -1,4 +1,10 @@
 # ZRX Competitive Bot v2
+## Current music backend
+
+This build uses LavaSrc's direct **YouTube (yt-dlp)** source for YouTube search and playback. The Lavalink `youtube-source` 1.18.2 plugin is intentionally not loaded because its current YouTube clients can fail playback. Spotify is intentionally disabled in this build until Spotify support is configured and tested.
+
+The Lavalink Docker image installs the `yt-dlp` executable automatically at build time. No yt-dlp installation is required on Railway itself.
+
 
 ZRX's Roblox Sniper Duels competitive bot plus a full Euphony-style Discord music player.
 

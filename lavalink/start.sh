@@ -9,6 +9,4 @@ else
   echo "# Netscape HTTP Cookie File" > "$COOKIES"
   echo "yt-dlp: no YTDLP_COOKIES_B64 set, YouTube may block playback"
 fi
-# Keep Lavalink on IPv4 like yt-dlp (--force-ipv4): YouTube stream URLs only
-# work from the IP that requested them, otherwise playback gets a 403.
-exec java -Djava.net.preferIPv4Addresses=true -jar /opt/Lavalink/Lavalink.jar
+exec java -jar /opt/Lavalink/Lavalink.jar

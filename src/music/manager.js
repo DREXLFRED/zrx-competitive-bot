@@ -53,7 +53,9 @@ class ZRXMusicManager {
       {
         resume: true,
         resumeTimeout: 60,
-        reconnectTries: 10,
+        // Lavalink can take over a minute to boot after a redeploy; keep
+        // retrying for ~5 minutes instead of giving up after 50 seconds.
+        reconnectTries: 60,
         reconnectInterval: 5,
         restTimeout: 60,
         moveOnDisconnect: false

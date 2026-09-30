@@ -52,7 +52,6 @@ plugins:
         - "--skip-download"
         - "--cookies"
         - "/tmp/yt-cookies.txt"
-        - "--force-ipv4"
         - "-J"
       customPlaybackArgs:
         - "-q"
@@ -61,7 +60,6 @@ plugins:
         - "bestaudio"
         - "--cookies"
         - "/tmp/yt-cookies.txt"
-        - "--force-ipv4"
         - "-J"
 
 lavalink:

@@ -29,12 +29,17 @@ RUN mkdir -p /opt/yt-dlp-plugins \
         https://github.com/Brainicism/bgutil-ytdlp-pot-provider/releases/latest/download/bgutil-ytdlp-pot-provider.zip \
         -o /opt/yt-dlp-plugins/bgutil-ytdlp-pot-provider.zip
 
+# Made executable here: the final image runs as a non-root user.
+COPY yt-dlp-wait.sh /usr/local/bin/yt-dlp-wait
+RUN chmod +x /usr/local/bin/yt-dlp-wait
+
 
 FROM ghcr.io/lavalink-devs/lavalink:4.2.2
 
 COPY --from=tools /usr/local/bin/yt-dlp /usr/local/bin/yt-dlp
 COPY --from=tools /usr/local/bin/deno /usr/local/bin/deno
 COPY --from=tools /opt/yt-dlp-plugins /opt/yt-dlp-plugins
+COPY --from=tools /usr/local/bin/yt-dlp-wait /usr/local/bin/yt-dlp-wait
 
 COPY application.yml /opt/Lavalink/application.yml
 COPY start.sh /opt/Lavalink/start.sh

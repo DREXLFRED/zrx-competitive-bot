@@ -1,4 +1,7 @@
 #!/bin/sh
+# /home/lavalink is not writable, so point yt-dlp's cache somewhere that is.
+export XDG_CACHE_HOME=/tmp/.cache
+
 # YouTube blocks Railway's IPs ("Sign in to confirm you're not a bot"), so
 # yt-dlp needs logged-in cookies. Paste a base64-encoded cookies.txt into the
 # YTDLP_COOKIES_B64 variable. Without it an empty cookie file is used.

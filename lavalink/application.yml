@@ -44,7 +44,7 @@ plugins:
       localFiles: false
 
     ytdlp:
-      path: "yt-dlp"
+      path: "/usr/local/bin/yt-dlp-wait"
       searchLimit: 10
       mixPlaylistLoadLimit: 25
       playlistLoadLimit: 1000

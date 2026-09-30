@@ -1,19 +1,32 @@
-FROM alpine:3.22 AS ytdlp
+FROM debian:bookworm-slim AS tools
 
-RUN apk add --no-cache \
-        curl \
-        ca-certificates \
-        python3 \
-    && curl -L --fail --retry 3 \
-        https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Standalone yt-dlp build: bundles its own Python, so it runs inside the
+# Lavalink image (Ubuntu, no python3). The plain "yt-dlp" download is a
+# Python zipapp and fails there, which Lavalink reports as
+# "Something went wrong while looking up the track."
+RUN curl -L --fail --retry 3 \
+        https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux \
         -o /usr/local/bin/yt-dlp \
     && chmod +x /usr/local/bin/yt-dlp \
     && /usr/local/bin/yt-dlp --version
 
+# yt-dlp needs a JavaScript runtime to solve YouTube's player challenges.
+RUN curl -L --fail --retry 3 \
+        https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip \
+        -o /tmp/deno.zip \
+    && unzip /tmp/deno.zip -d /usr/local/bin \
+    && chmod +x /usr/local/bin/deno \
+    && /usr/local/bin/deno --version
+
 
 FROM ghcr.io/lavalink-devs/lavalink:4.2.2
 
-COPY --from=ytdlp /usr/local/bin/yt-dlp /usr/local/bin/yt-dlp
+COPY --from=tools /usr/local/bin/yt-dlp /usr/local/bin/yt-dlp
+COPY --from=tools /usr/local/bin/deno /usr/local/bin/deno
 
 COPY application.yml /opt/Lavalink/application.yml
 

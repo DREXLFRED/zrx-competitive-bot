@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { buildPlayerComponents } = require("../music/playerPanel");
+const { formatDuration } = require("../music/manager");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -21,14 +22,23 @@ module.exports = {
     if (!manager?.enabled) return interaction.respond([]);
 
     try {
-      const result = await manager.resolve(value);
-      const tracks = (result.data || []).slice(0, 10);
-      return interaction.respond(tracks.map(t => ({
-        name: `${t.info?.title || "Unknown"} — ${t.info?.author || "Unknown"}`.slice(0, 100),
-        value: (t.info?.uri || t.info?.identifier || value).slice(0, 100)
-      })));
-    } catch {
-      return interaction.respond([]);
+      // Spotify search is fast enough for Discord's 3 second autocomplete
+      // window. Picking a result submits its Spotify URL, which LavaSrc
+      // then matches to YouTube for playback.
+      const tracks = await manager.searchSpotify(value);
+      return interaction.respond(tracks
+        .filter(t => t.info?.uri && t.info.uri.length <= 100)
+        .map(t => {
+          const suffix = ` [${formatDuration(Number(t.info.length || 0))}]`;
+          const label = `${t.info.title || "Unknown"} – ${t.info.author || "Unknown"}`;
+          return {
+            name: label.slice(0, 100 - suffix.length) + suffix,
+            value: t.info.uri
+          };
+        }));
+    } catch (error) {
+      console.warn("⚠️ /play autocomplete failed:", error.message);
+      return interaction.respond([]).catch(() => {});
     }
   },
 

@@ -267,14 +267,34 @@ class ZRXMusicManager {
     });
   }
 
-  async resolve(query) {
+  async resolve(query, searchPrefix = "ytsearch") {
     this.assertReady();
     const node = this.shoukaku.options.nodeResolver(this.shoukaku.nodes);
-    const identifier = isUrl(query) ? query : `ytsearch:${query}`;
+    const identifier = isUrl(query) ? query : `${searchPrefix}:${query}`;
     const result = await node.rest.resolve(identifier);
 
     if (!result) return { loadType: "empty", data: [] };
     return result;
+  }
+
+  // Spotify search for /play autocomplete. Discord drops autocomplete
+  // responses after 3 seconds, so this has a hard timeout and a short cache
+  // (every keystroke fires a new autocomplete request).
+  async searchSpotify(query, limit = 25) {
+    const key = query.trim().toLowerCase();
+    const cached = this.searchCache?.get(key);
+    if (cached && cached.expires > Date.now()) return cached.tracks;
+
+    const timeout = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("Spotify search timed out")), 2500).unref?.()
+    );
+    const result = await Promise.race([this.resolve(query, "spsearch"), timeout]);
+    const tracks = result.loadType === "search" ? (result.data || []).slice(0, limit) : [];
+
+    if (!this.searchCache) this.searchCache = new Map();
+    if (this.searchCache.size > 500) this.searchCache.clear();
+    this.searchCache.set(key, { tracks, expires: Date.now() + 5 * 60 * 1000 });
+    return tracks;
   }
 
   normaliseTrack(track, requestedBy) {
@@ -297,6 +317,8 @@ class ZRXMusicManager {
     const type = result.loadType;
 
     if (type === "error") {
+      // Lavalink's message is generic; the real reason is in `cause`.
+      console.error("❌ Lavalink load failed", { query, ...result.data });
       throw new Error(result.data?.message || "Lavalink could not load that track.");
     }
 
@@ -304,7 +326,8 @@ class ZRXMusicManager {
     let playlistName = null;
 
     if (type === "track" && result.data) rawTracks = [result.data];
-    if (type === "search" && result.data) rawTracks = result.data;
+    // A typed search returns several matches; only queue the best one.
+    if (type === "search" && result.data) rawTracks = result.data.slice(0, 1);
     if (type === "playlist" && result.data) {
       playlistName = result.data.info?.name || null;
       rawTracks = result.data.tracks || [];

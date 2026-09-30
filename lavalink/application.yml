@@ -9,7 +9,7 @@ plugins:
       - "ytsearch:%QUERY%"
 
     sources:
-      spotify: false
+      spotify: true
       applemusic: false
       deezer: false
       yandexmusic: false
@@ -22,7 +22,7 @@ plugins:
       jiosaavn: false
 
     lyrics-sources:
-      spotify: false
+      spotify: true
       deezer: false
       youtube: false
       yandexmusic: false
@@ -33,8 +33,8 @@ plugins:
       clientId: "${SPOTIFY_CLIENT_ID:}"
       clientSecret: "${SPOTIFY_CLIENT_SECRET:}"
       countryCode: "GB"
-      playlistLoadLimit: 10
-      albumLoadLimit: 10
+      playlistLoadLimit: 100
+      albumLoadLimit: 100
       resolveArtistsInSearch: true
       preferPartnerApi: false
       preferV1SearchApi: false

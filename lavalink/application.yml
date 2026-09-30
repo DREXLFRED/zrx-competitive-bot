@@ -52,6 +52,8 @@ plugins:
         - "--skip-download"
         - "--cookies"
         - "/tmp/yt-cookies.txt"
+        - "--extractor-args"
+        - "youtube:player_client=tv"
         - "-J"
       customPlaybackArgs:
         - "-q"
@@ -60,6 +62,8 @@ plugins:
         - "bestaudio"
         - "--cookies"
         - "/tmp/yt-cookies.txt"
+        - "--extractor-args"
+        - "youtube:player_client=tv"
         - "-J"
 
 lavalink:

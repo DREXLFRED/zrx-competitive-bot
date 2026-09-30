@@ -60,7 +60,12 @@ class ZRXMusicManager {
       }
     );
 
-    this.shoukaku.on("ready", (name) => console.log(`🎵 Lavalink node connected: ${name}`));
+    this.shoukaku.on("ready", (name, resumed) => {
+      console.log(`🎵 Lavalink node connected: ${name}${resumed ? " (session resumed)" : ""}`);
+      // A fresh session means Lavalink restarted and every old player is gone
+      // ("Session not found"). Drop them so the next /play starts clean.
+      if (!resumed) this.resetAfterLavalinkRestart().catch(console.error);
+    });
     this.shoukaku.on("error", (name, error) => console.error(`❌ Lavalink error [${name}]`, error));
     this.shoukaku.on("disconnect", (name, code, reason) => console.warn(`⚠️ Lavalink disconnected [${name}] ${code || ""} ${reason || ""}`));
   }
@@ -92,6 +97,11 @@ class ZRXMusicManager {
   assertReady() {
     if (!this.enabled || !this.shoukaku) {
       throw new Error("Music is not configured. Set LAVALINK_HOST in Railway.");
+    }
+    // nodeResolver only returns connected nodes. Lavalink takes a while to
+    // boot after a redeploy, so say that instead of a cryptic Shoukaku error.
+    if (!this.shoukaku.options.nodeResolver(this.shoukaku.nodes)) {
+      throw new Error("The music server is still starting up. Try again in a minute.");
     }
   }
 
@@ -302,6 +312,11 @@ class ZRXMusicManager {
 
   normaliseTrack(track, requestedBy) {
     const info = track.info || {};
+    // yt-dlp tracks come without artwork; YouTube serves thumbnails by video ID.
+    const isYouTube = /youtu\.?be/i.test(info.uri || "") && /^[\w-]{11}$/.test(info.identifier || "");
+    if (!info.artworkUrl && isYouTube) {
+      info.artworkUrl = `https://i.ytimg.com/vi/${info.identifier}/hqdefault.jpg`;
+    }
     return {
       encoded: track.encoded,
       identifier: info.identifier,
@@ -519,6 +534,20 @@ class ZRXMusicManager {
     }
 
     state.panelMessageId = null;
+  }
+
+  async resetAfterLavalinkRestart() {
+    for (const [guildId, state] of this.queues) {
+      if (!state.player && !state.current) continue;
+      await this.shoukaku.leaveVoiceChannel(guildId).catch(() => {});
+      state.player = null;
+      state.playerEventsAttached = false;
+      state.voiceChannelId = null;
+      state.current = null;
+      state.queue = [];
+      await this.deletePanel(guildId);
+      await this.sendNotice(guildId, "⚠️ The music server restarted, so the queue was cleared. Use `/play` to start again.");
+    }
   }
 
   async sendNotice(guildId, content, deleteAfterMs = 20000) {

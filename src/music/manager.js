@@ -283,7 +283,7 @@ class ZRXMusicManager {
     });
   }
 
-  async resolve(query, searchPrefix = "ytsearch") {
+  async resolve(query, searchPrefix = "scsearch") {
     this.assertReady();
     const node = this.shoukaku.options.nodeResolver(this.shoukaku.nodes);
     const identifier = isUrl(query) ? query : `${searchPrefix}:${query}`;
@@ -579,7 +579,7 @@ class ZRXMusicManager {
       .setFooter({ text: "ZRX Music • Lavalink" });
 
     if (!track) {
-      embed.setDescription("**Nothing is playing**\n\nUse `/play` to search YouTube or play a supported music link.");
+      embed.setDescription("**Nothing is playing**\n\nUse `/play` to search SoundCloud or play a Spotify/SoundCloud link.");
       return embed;
     }
 

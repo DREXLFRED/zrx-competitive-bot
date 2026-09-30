@@ -4,9 +4,10 @@ server:
 
 plugins:
   lavasrc:
+    # Spotify tracks are played from SoundCloud: YouTube blocks Railway's
+    # servers (403 on every stream), SoundCloud does not.
     providers:
-      - "ytsearch:\"%ISRC%\""
-      - "ytsearch:%QUERY%"
+      - "scsearch:%QUERY%"
 
     sources:
       spotify: true

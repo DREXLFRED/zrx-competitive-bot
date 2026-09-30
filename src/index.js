@@ -146,7 +146,7 @@ async function handleButton(interaction) {
 
   if (action === "browse") {
     return interaction.reply({
-      content: "🔎 **Browse**\nUse `/play search:` to search YouTube/YouTube Music, or paste a YouTube/Spotify link.\n\nTry `/lyrics`, `/queue`, `/playlist list`, `/filter`, and `/247` too.",
+      content: "🔎 **Browse**\nUse `/play search:` to search, or paste a Spotify/SoundCloud link.\n\nTry `/lyrics`, `/queue`, `/playlist list`, `/filter`, and `/247` too.",
       ephemeral: true
     });
   }

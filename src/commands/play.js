@@ -8,7 +8,7 @@ module.exports = {
     .setDescription("Search and play music in your voice channel.")
     .addStringOption(o => o
       .setName("search")
-      .setDescription("Song, artist, Spotify URL, or SoundCloud URL")
+      .setDescription("Song, artist, or a YouTube, Spotify or SoundCloud URL")
       .setRequired(true)
       .setAutocomplete(true)),
 
@@ -24,7 +24,7 @@ module.exports = {
     try {
       // Spotify search is fast enough for Discord's 3 second autocomplete
       // window. Picking a result submits its Spotify URL, which LavaSrc
-      // then matches to SoundCloud for playback.
+      // then matches to YouTube for playback.
       const tracks = await manager.searchSpotify(value);
       return interaction.respond(tracks
         .filter(t => t.info?.uri && t.info.uri.length <= 100)

@@ -4,9 +4,11 @@ server:
 
 plugins:
   lavasrc:
-    # Spotify tracks are played from SoundCloud: YouTube blocks Railway's
-    # servers (403 on every stream), SoundCloud does not.
+    # Spotify tracks are played from YouTube, falling back to SoundCloud when
+    # YouTube has no match.
     providers:
+      - "ytsearch:\"%ISRC%\""
+      - "ytsearch:%QUERY%"
       - "scsearch:%QUERY%"
 
     sources:
@@ -53,6 +55,10 @@ plugins:
         - "--skip-download"
         - "--cookies"
         - "/tmp/yt-cookies.txt"
+        - "--plugin-dirs"
+        - "/opt/yt-dlp-plugins"
+        - "--extractor-args"
+        - "youtubepot-bgutilhttp:base_url=${POT_PROVIDER_URL:http://bgutil-provider.railway.internal:4416}"
         - "-J"
       customPlaybackArgs:
         - "-q"
@@ -61,6 +67,12 @@ plugins:
         - "bestaudio"
         - "--cookies"
         - "/tmp/yt-cookies.txt"
+        # YouTube 403s audio streams from servers without a PO token. The
+        # bgutil plugin fetches one from the bgutil-provider Railway service.
+        - "--plugin-dirs"
+        - "/opt/yt-dlp-plugins"
+        - "--extractor-args"
+        - "youtubepot-bgutilhttp:base_url=${POT_PROVIDER_URL:http://bgutil-provider.railway.internal:4416}"
         - "-J"
 
 lavalink:

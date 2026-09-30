@@ -22,11 +22,19 @@ RUN curl -L --fail --retry 3 \
     && chmod +x /usr/local/bin/deno \
     && /usr/local/bin/deno --version
 
+# yt-dlp plugin that fetches YouTube PO tokens from the bgutil-provider
+# service. Without a PO token YouTube returns 403 on audio streams.
+RUN mkdir -p /opt/yt-dlp-plugins \
+    && curl -L --fail --retry 3 \
+        https://github.com/Brainicism/bgutil-ytdlp-pot-provider/releases/latest/download/bgutil-ytdlp-pot-provider.zip \
+        -o /opt/yt-dlp-plugins/bgutil-ytdlp-pot-provider.zip
+
 
 FROM ghcr.io/lavalink-devs/lavalink:4.2.2
 
 COPY --from=tools /usr/local/bin/yt-dlp /usr/local/bin/yt-dlp
 COPY --from=tools /usr/local/bin/deno /usr/local/bin/deno
+COPY --from=tools /opt/yt-dlp-plugins /opt/yt-dlp-plugins
 
 COPY application.yml /opt/Lavalink/application.yml
 COPY start.sh /opt/Lavalink/start.sh

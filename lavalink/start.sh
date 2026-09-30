@@ -9,4 +9,7 @@ else
   echo "# Netscape HTTP Cookie File" > "$COOKIES"
   echo "yt-dlp: no YTDLP_COOKIES_B64 set, YouTube may block playback"
 fi
-exec java -jar /opt/Lavalink/Lavalink.jar
+# -Xmx caps the heap so Railway never kills the container for memory.
+# ErrorFile prints a native crash report (hs_err) into the logs instead of a
+# file nobody sees, so a silent crash shows its cause.
+exec java -Xmx512m -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=/dev/stderr -jar /opt/Lavalink/Lavalink.jar

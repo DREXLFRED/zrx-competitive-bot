@@ -35,7 +35,7 @@ plugins:
       countryCode: "GB"
       playlistLoadLimit: 100
       albumLoadLimit: 100
-      resolveArtistsInSearch: true
+      resolveArtistsInSearch: false
       preferPartnerApi: false
       preferV1SearchApi: false
       localFiles: false
@@ -50,12 +50,16 @@ plugins:
         - "--no-warnings"
         - "--flat-playlist"
         - "--skip-download"
+        - "--cookies"
+        - "/tmp/yt-cookies.txt"
         - "-J"
       customPlaybackArgs:
         - "-q"
         - "--no-warnings"
         - "-f"
         - "bestaudio"
+        - "--cookies"
+        - "/tmp/yt-cookies.txt"
         - "-J"
 
 lavalink:

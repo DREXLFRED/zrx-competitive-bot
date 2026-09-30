@@ -207,13 +207,16 @@ class ZRXMusicManager {
 
       const finished = state.current;
       state.lastActivity = Date.now();
+      // A track that failed to load is skipped, never looped, otherwise a
+      // broken track would retry forever.
+      const failed = event.reason === "loadFailed";
 
-      if (state.loop === "track") {
+      if (state.loop === "track" && !failed) {
         await this.playCurrent(guildId).catch(console.error);
         return;
       }
 
-      if (state.loop === "queue") {
+      if (state.loop === "queue" && !failed) {
         state.history.push(finished);
         state.queue.push(finished);
       } else {
@@ -233,17 +236,17 @@ class ZRXMusicManager {
       }
     });
 
+    // Lavalink sends "exception" followed by "end" (reason loadFailed) for the
+    // same track. Only report it here; the "end" handler advances the queue,
+    // so the next song isn't skipped as well.
     player.on("exception", async (event) => {
       console.error(`❌ Track exception in ${guildId}`, event.exception || event);
       const state = this.state(guildId);
-      state.current = state.queue.shift() || null;
-
-      if (state.current) {
-        await this.playCurrent(guildId).catch(console.error);
-      } else {
-        this.stopPanelTicker(state);
-        await this.deletePanel(guildId);
-      }
+      const cause = String(event.exception?.cause || event.exception?.message || "");
+      const reason = /confirm you.re not a bot|cookies/i.test(cause)
+        ? "YouTube blocked the server. The Lavalink YouTube cookies need adding or refreshing."
+        : event.exception?.message || "Playback failed.";
+      await this.sendNotice(guildId, `⚠️ Couldn't play **${state.current?.title || "that track"}**: ${reason}`);
     });
 
     player.on("stuck", async (event) => {
@@ -516,6 +519,14 @@ class ZRXMusicManager {
     }
 
     state.panelMessageId = null;
+  }
+
+  async sendNotice(guildId, content, deleteAfterMs = 20000) {
+    const state = this.state(guildId);
+    const channel = this.client.guilds.cache.get(guildId)?.channels.cache.get(state.textChannelId);
+    if (!channel?.isTextBased()) return;
+    const message = await channel.send({ content }).catch(() => null);
+    if (message) setTimeout(() => message.delete().catch(() => {}), deleteAfterMs).unref?.();
   }
 
   async setPanelMessage(guildId, message) {

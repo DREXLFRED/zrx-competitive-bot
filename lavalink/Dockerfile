@@ -29,5 +29,8 @@ COPY --from=tools /usr/local/bin/yt-dlp /usr/local/bin/yt-dlp
 COPY --from=tools /usr/local/bin/deno /usr/local/bin/deno
 
 COPY application.yml /opt/Lavalink/application.yml
+COPY start.sh /opt/Lavalink/start.sh
 
 EXPOSE 2333
+
+ENTRYPOINT ["sh", "/opt/Lavalink/start.sh"]

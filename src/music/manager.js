@@ -256,7 +256,8 @@ class ZRXMusicManager {
       const reason = /confirm you.re not a bot|cookies/i.test(cause)
         ? "YouTube blocked the server. The Lavalink YouTube cookies need adding or refreshing."
         : event.exception?.message || "Playback failed.";
-      await this.sendNotice(guildId, `⚠️ Couldn't play **${state.current?.title || "that track"}**: ${reason}`);
+      const title = event.track?.info?.title || state.current?.title || "that track";
+      await this.sendNotice(guildId, `⚠️ Couldn't play **${title}**: ${reason}`);
     });
 
     player.on("stuck", async (event) => {

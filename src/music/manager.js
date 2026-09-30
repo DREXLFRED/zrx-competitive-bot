@@ -81,7 +81,9 @@ class ZRXMusicManager {
         textChannelId: null,
         panelMessageId: null,
         lastActivity: Date.now(),
-        autoDisconnectTimer: null
+        autoDisconnectTimer: null,
+        panelUpdateTimer: null,
+        panelUpdateInFlight: false
       });
     }
     return this.queues.get(guildId);
@@ -190,7 +192,9 @@ class ZRXMusicManager {
       const state = this.state(guildId);
       state.lastActivity = Date.now();
       const track = state.current || event.track;
+
       if (state.textChannelId && track) {
+        this.startPanelTicker(guildId);
         await this.updatePanel(guildId).catch(() => {});
       }
     });
@@ -221,7 +225,10 @@ class ZRXMusicManager {
       if (state.current) {
         await this.playCurrent(guildId).catch(console.error);
       } else {
-        await this.updatePanel(guildId).catch(() => {});
+        // No more music: stop the live panel updater and remove the player
+        // instead of leaving a stale "Nothing is playing" panel behind.
+        this.stopPanelTicker(state);
+        await this.deletePanel(guildId);
         if (!state.twentyFourSeven) this.scheduleAutoDisconnect(guildId);
       }
     });
@@ -230,19 +237,31 @@ class ZRXMusicManager {
       console.error(`❌ Track exception in ${guildId}`, event.exception || event);
       const state = this.state(guildId);
       state.current = state.queue.shift() || null;
-      if (state.current) await this.playCurrent(guildId).catch(console.error);
-      else await this.updatePanel(guildId).catch(() => {});
+
+      if (state.current) {
+        await this.playCurrent(guildId).catch(console.error);
+      } else {
+        this.stopPanelTicker(state);
+        await this.deletePanel(guildId);
+      }
     });
 
     player.on("stuck", async (event) => {
       console.warn(`⚠️ Track stuck in ${guildId}`, event);
       const state = this.state(guildId);
       state.current = state.queue.shift() || null;
-      if (state.current) await this.playCurrent(guildId).catch(console.error);
+
+      if (state.current) {
+        await this.playCurrent(guildId).catch(console.error);
+      } else {
+        this.stopPanelTicker(state);
+        await this.deletePanel(guildId);
+      }
     });
 
     player.on("closed", () => {
       const state = this.state(guildId);
+      this.stopPanelTicker(state);
       if (state.player === player) state.player = null;
       state.playerEventsAttached = false;
     });
@@ -314,6 +333,7 @@ class ZRXMusicManager {
     state.lastActivity = Date.now();
     await state.player.playTrack({ track: { encoded: state.current.encoded } });
     await state.player.setGlobalVolume(state.volume);
+    if (state.panelMessageId) this.startPanelTicker(guildId);
     await this.updatePanel(guildId).catch(() => {});
   }
 
@@ -344,12 +364,14 @@ class ZRXMusicManager {
     state.loop = "off";
     state.autoplay = false;
     if (state.player) await state.player.stopTrack().catch(() => {});
+    await this.deletePanel(guildId);
     await this.disconnect(guildId);
   }
 
   async disconnect(guildId) {
     const state = this.state(guildId);
     this.cancelAutoDisconnect(state);
+    this.stopPanelTicker(state);
 
     // Use Shoukaku's authoritative player map as well as our local state so
     // a stale connection cannot survive a manual Discord disconnect.
@@ -420,11 +442,65 @@ class ZRXMusicManager {
     state.filter = preset;
   }
 
+  startPanelTicker(guildId) {
+    const state = this.state(guildId);
+    this.stopPanelTicker(state);
+
+    // Discord message edits are rate-limited, so update twice per second is
+    // intentionally avoided. Two-second updates keep the progress bar live
+    // without hammering Discord's API.
+    state.panelUpdateTimer = setInterval(async () => {
+      const fresh = this.state(guildId);
+      if (!fresh.current || !fresh.panelMessageId) return;
+      if (fresh.panelUpdateInFlight) return;
+
+      fresh.panelUpdateInFlight = true;
+      try {
+        await this.updatePanel(guildId);
+      } catch {
+        // A deleted/invalid panel is handled by updatePanel.
+      } finally {
+        fresh.panelUpdateInFlight = false;
+      }
+    }, 2000);
+
+    state.panelUpdateTimer.unref?.();
+  }
+
+  stopPanelTicker(state) {
+    if (state?.panelUpdateTimer) clearInterval(state.panelUpdateTimer);
+    if (state) {
+      state.panelUpdateTimer = null;
+      state.panelUpdateInFlight = false;
+    }
+  }
+
+  async deletePanel(guildId) {
+    const state = this.state(guildId);
+    this.stopPanelTicker(state);
+
+    if (!state.panelMessageId || !state.textChannelId) {
+      state.panelMessageId = null;
+      return;
+    }
+
+    const guild = this.client.guilds.cache.get(guildId);
+    const channel = guild?.channels.cache.get(state.textChannelId);
+
+    if (channel?.isTextBased()) {
+      const message = await channel.messages.fetch(state.panelMessageId).catch(() => null);
+      if (message) await message.delete().catch(() => {});
+    }
+
+    state.panelMessageId = null;
+  }
+
   async setPanelMessage(guildId, message) {
     const state = this.state(guildId);
     state.panelMessageId = message.id;
     state.textChannelId = message.channelId;
     await this.updatePanel(guildId, message);
+    if (state.current) this.startPanelTicker(guildId);
   }
 
   buildPanel(guildId) {
@@ -469,10 +545,20 @@ class ZRXMusicManager {
       message = await channel.messages.fetch(state.panelMessageId).catch(() => null);
     }
 
-    if (!message) return;
+    if (!message) {
+      // The player message may have been manually deleted. Clear its ID so
+      // the next /play can create a fresh single panel.
+      state.panelMessageId = null;
+      return false;
+    }
 
     const { buildPlayerComponents } = require("./playerPanel");
-    await message.edit({ embeds: [this.buildPanel(guildId)], components: buildPlayerComponents(guildId, state) });
+    await message.edit({
+      content: "",
+      embeds: [this.buildPanel(guildId)],
+      components: buildPlayerComponents(guildId, state)
+    });
+    return true;
   }
 
   getState(guildId) {

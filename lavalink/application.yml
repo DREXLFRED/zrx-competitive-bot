@@ -83,6 +83,9 @@ lavalink:
 
   server:
     password: "${LAVALINK_PASSWORD:change-me}"
+    # YouTube tracks take ~10s to start (yt-dlp + the required playback wait
+    # in yt-dlp-wait.sh), which tripped the default 10s "stuck" alarm.
+    trackStuckThresholdMs: 30000
 
     sources:
       youtube: false

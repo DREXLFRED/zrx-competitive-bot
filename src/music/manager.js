@@ -262,17 +262,13 @@ class ZRXMusicManager {
       await this.sendNotice(guildId, `⚠️ Couldn't play **${title}**: ${reason}`);
     });
 
+    // Lavalink keeps a "stuck" track loaded, so advancing the queue here left
+    // it playing with no panel. Stop it and let the "end" handler move the
+    // queue on. The stuck threshold is 30s (application.yml) so slow YouTube
+    // starts don't count as stuck.
     player.on("stuck", async (event) => {
       console.warn(`⚠️ Track stuck in ${guildId}`, event);
-      const state = this.state(guildId);
-      state.current = state.queue.shift() || null;
-
-      if (state.current) {
-        await this.playCurrent(guildId).catch(console.error);
-      } else {
-        this.stopPanelTicker(state);
-        await this.deletePanel(guildId);
-      }
+      await player.stopTrack().catch(console.error);
     });
 
     player.on("closed", () => {

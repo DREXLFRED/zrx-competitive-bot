@@ -1,6 +1,17 @@
 const { Shoukaku, Connectors } = require("shoukaku");
 const { EmbedBuilder } = require("discord.js");
 
+setTimeout(() => {
+  const connected = this.shoukaku.options.nodeResolver(this.shoukaku.nodes);
+
+  console.log(
+    connected
+      ? `✅ Lavalink connection verified: ${connected.name}`
+      : "❌ Lavalink is not connected yet."
+  );
+}, 15000).unref();
+
+
 const LOOP_MODES = ["off", "track", "queue"];
 
 function isUrl(value) {

@@ -3,15 +3,6 @@ const { EmbedBuilder } = require("discord.js");
 
 const LOOP_MODES = ["off", "track", "queue"];
 
-function isUrl(value) {
-  try {
-    new URL(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function formatDuration(ms) {
   if (!Number.isFinite(ms) || ms < 0) return "LIVE";
   const total = Math.floor(ms / 1000);

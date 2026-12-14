@@ -1,6 +1,20 @@
 const { Shoukaku, Connectors } = require("shoukaku");
 const { EmbedBuilder } = require("discord.js");
 
+this.shoukaku.on("debug", (name, message) => {
+  console.log(`[LAVALINK DEBUG] [${name}] ${message}`);
+});
+
+this.shoukaku.on("reconnecting", (name, reconnects, remaining) => {
+  console.log(
+    `[LAVALINK RECONNECTING] ${name} | Attempt: ${reconnects} | Remaining: ${remaining}`
+  );
+});
+
+this.shoukaku.on("close", (name, code, reason) => {
+  console.log(`[LAVALINK CLOSED] ${name} | Code: ${code} | Reason: ${reason}`);
+});
+
 const LOOP_MODES = ["off", "track", "queue"];
 
 function formatDuration(ms) {
